@@ -383,7 +383,7 @@ const Dashboard: React.FC = () => {
                   Lost in Translation? Not Your Marine Data - EMODnet Launches self-hosted platform!
                 </h3>
                 <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 line-clamp-1">
-                  Read Conor Delaney's announcement of our ready-to-use self-hosted translation infrastructure.
+                  Read Cedric Decruw's announcement of our ready-to-use self-hosted translation infrastructure.
                 </p>
               </div>
             </div>
