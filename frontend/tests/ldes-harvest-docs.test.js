@@ -109,6 +109,26 @@ async function run() {
     'https://github.com/vliz-be-opsci/grmp-test-implementations/tree/main/ldes-validation'
   );
 
+  // 8. LdesHarvestDocs component structure
+  const docsComponentPath = path.join(__dirname, '../components/LdesHarvestDocs.tsx');
+  assert.ok(fs.existsSync(docsComponentPath), 'frontend/components/LdesHarvestDocs.tsx must exist');
+  const docsComponentContent = fs.readFileSync(docsComponentPath, 'utf8');
+  assert.ok(docsComponentContent.includes('generateHarvestDockerfile'), 'LdesHarvestDocs must render generated Dockerfile');
+  assert.ok(docsComponentContent.includes('generateDockerCliCommands'), 'LdesHarvestDocs must render Docker CLI commands');
+  assert.ok(docsComponentContent.includes('generateDockerCompose'), 'LdesHarvestDocs must render docker-compose.yml');
+  assert.ok(docsComponentContent.includes('generateValidationCompose'), 'LdesHarvestDocs must render validation compose snippet');
+  assert.ok(docsComponentContent.includes('LDES_VALIDATION_REPO_URL'), 'LdesHarvestDocs must link to ldes-validation repo');
+  assert.ok(docsComponentContent.includes('Dockerfile') && docsComponentContent.includes('Docker Compose') && docsComponentContent.includes('Validate Feed'), 'LdesHarvestDocs must expose Dockerfile, Docker Compose, and Validate Feed tabs');
+  assert.ok(docsComponentContent.includes('navigator.clipboard'), 'LdesHarvestDocs must support one-click clipboard copy');
+
+  // 9. LdesFeeds.tsx integration & absolute URL resolution
+  const ldesFeedsPath = path.join(__dirname, '../pages/LdesFeeds.tsx');
+  const ldesFeedsContent = fs.readFileSync(ldesFeedsPath, 'utf8');
+  assert.ok(ldesFeedsContent.includes('LdesHarvestDocs'), 'LdesFeeds.tsx must render LdesHarvestDocs per feed');
+  assert.ok(ldesFeedsContent.includes('resolveLdesFeedUrl'), 'LdesFeeds.tsx must use resolveLdesFeedUrl for absolute URLs');
+  assert.ok(ldesFeedsContent.includes('window.location.origin'), 'LdesFeeds.tsx must pass window.location.origin when resolving URLs');
+  assert.ok(ldesFeedsContent.includes('Harvest & Docker Guide'), 'LdesFeeds.tsx must expose Harvest & Docker Guide toggle button');
+
   console.log('✓ All LDES Harvest Docs snippet tests passed!');
 }
 

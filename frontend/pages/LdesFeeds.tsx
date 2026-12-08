@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Database, FileText, ExternalLink, Loader2, AlertCircle, Calendar, Layers, BarChart2 } from 'lucide-react';
+import { Database, FileText, ExternalLink, Loader2, AlertCircle, Calendar, Layers, BarChart2, Terminal } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { backendApi } from '../services/api';
+import LdesHarvestDocs from '../components/LdesHarvestDocs';
+import { resolveLdesFeedUrl } from '../utils/ldesHarvestSnippets';
 
 interface Fragment {
   name: string;
@@ -23,6 +25,7 @@ const LdesFeeds: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedFeeds, setExpandedFeeds] = useState<Set<string>>(new Set());
+  const [expandedHarvestFeeds, setExpandedHarvestFeeds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const fetchFeeds = async () => {
@@ -42,8 +45,11 @@ const LdesFeeds: React.FC = () => {
     fetchFeeds();
   }, []);
 
-  const toggleFeed = (sourceId: string) => {
-    setExpandedFeeds(prev => {
+  const toggleSourceSelection = (
+    setter: React.Dispatch<React.SetStateAction<Set<string>>>,
+    sourceId: string
+  ) => {
+    setter(prev => {
       const newSet = new Set(prev);
       if (newSet.has(sourceId)) {
         newSet.delete(sourceId);
@@ -54,16 +60,15 @@ const LdesFeeds: React.FC = () => {
     });
   };
 
+  const toggleFeed = (sourceId: string) => toggleSourceSelection(setExpandedFeeds, sourceId);
+
+  const toggleHarvestDocs = (sourceId: string) =>
+    toggleSourceSelection(setExpandedHarvestFeeds, sourceId);
+
   const getFullUrl = (path: string) => {
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-    let baseUrl = apiUrl;
-    if (baseUrl.endsWith('/api')) {
-      baseUrl = baseUrl.slice(0, -4);
-    } else if (baseUrl.endsWith('/api/')) {
-      baseUrl = baseUrl.slice(0, -5);
-    }
-    const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-    return `${baseUrl}${normalizedPath}`;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return resolveLdesFeedUrl(path, apiUrl, origin);
   };
 
   const formatDate = (dateStr?: string) => {
@@ -154,6 +159,8 @@ const LdesFeeds: React.FC = () => {
       <div className="space-y-8">
         {feeds.map((feed) => {
           const isExpanded = expandedFeeds.has(feed.sourceId);
+          const isHarvestExpanded = expandedHarvestFeeds.has(feed.sourceId);
+          const fullLatestUrl = getFullUrl(feed.latestUrl);
 
           // Calculate aggregate metrics
           const totalMembers = feed.fragments.reduce((sum, f) => sum + (f.memberCount || 0), 0);
@@ -202,7 +209,7 @@ const LdesFeeds: React.FC = () => {
 
                   {/* Latest.ttl link */}
                   <a
-                    href={getFullUrl(feed.latestUrl)}
+                    href={fullLatestUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 px-4 py-2 bg-marine-50 dark:bg-marine-900/40 text-marine-600 dark:text-marine-300 hover:bg-marine-100 dark:hover:bg-marine-900/60 rounded-lg font-medium text-sm transition-colors border border-marine-200 dark:border-marine-800 shrink-0"
@@ -291,16 +298,38 @@ const LdesFeeds: React.FC = () => {
                   </div>
                 )}
 
-                {/* Show all fragments button */}
-                {feed.fragmentCount > 0 && (
+                {/* Action buttons: fragment details & harvesting guide */}
+                <div className="flex flex-wrap items-center gap-4 pt-1">
+                  {feed.fragmentCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleFeed(feed.sourceId)}
+                      className="text-sm text-marine-600 dark:text-marine-400 hover:underline font-semibold flex items-center gap-1"
+                    >
+                      {isExpanded ? '− Hide fragment file details' : `+ View all ${feed.fragmentCount} fragment .ttl files & links`}
+                    </button>
+                  )}
                   <button
-                    onClick={() => toggleFeed(feed.sourceId)}
-                    className="text-sm text-marine-600 dark:text-marine-400 hover:underline font-semibold flex items-center gap-1"
+                    type="button"
+                    onClick={() => toggleHarvestDocs(feed.sourceId)}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-marine-50 hover:text-marine-700 dark:hover:bg-marine-900/40 dark:hover:text-marine-300 border border-slate-200 dark:border-slate-600 transition-colors"
                   >
-                    {isExpanded ? '− Hide fragment file details' : `+ View all ${feed.fragmentCount} fragment .ttl files & links`}
+                    <Terminal className="w-4 h-4 text-marine-500" />
+                    <span>{isHarvestExpanded ? 'Hide Harvest & Docker Guide' : 'Harvest & Docker Guide'}</span>
                   </button>
-                )}
+                </div>
               </div>
+
+              {/* Harvesting Guide & Copyable Dockerfile Drawer */}
+              {isHarvestExpanded && (
+                <LdesHarvestDocs
+                  sourceId={feed.sourceId}
+                  feedTitle={feed.description || `Source Collection #${feed.sourceId}`}
+                  latestUrl={fullLatestUrl}
+                  fragmentCount={feed.fragmentCount}
+                  totalMembers={totalMembers}
+                />
+              )}
 
               {/* Detailed Fragments Grid (Expanded) */}
               {isExpanded && sortedFragments.length > 0 && (
