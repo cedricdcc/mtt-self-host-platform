@@ -17,6 +17,9 @@ const {
 // SQL pattern to check for translatable field roles
 const TRANSLATABLE_FIELD_PATTERN = `(tf.field_roles LIKE '%"translatable"%' OR tf.field_roles LIKE '%''translatable''%')`;
 
+// Statuses indicating a translation already exists for a term field and language
+const EXISTING_TRANSLATION_STATUSES = `('draft', 'review', 'approved', 'merged', 'discussion', 'rejected')`;
+
 /**
  * Get pending reviews for a user (reviews they need to do, not their own translations)
  * Returns translations that are in 'review' status and not created by the user
@@ -52,12 +55,13 @@ function getPendingReviews(userIdentifier, language = null, sourceId = null) {
      LEFT JOIN translation_reviews tr ON t.id = tr.translation_id
        AND tr.user_id = ?
      WHERE t.status = 'review' 
-       AND t.created_by_id != ?
+       AND (t.created_by_id IS NULL OR t.created_by_id != ?)
+       AND (t.modified_by_id IS NULL OR t.modified_by_id != ?)
        AND tr.id IS NULL
        AND ua_skip.translation_id IS NULL
        AND ${TRANSLATABLE_FIELD_PATTERN}`;
   
-  const params = [userId, userId, userId];
+  const params = [userId, userId, userId, userId];
   
   if (language) {
     query += ` AND t.language = ?`;
@@ -122,7 +126,7 @@ function getRejectedTranslations(userIdentifier, language = null, sourceId = nul
      JOIN term_fields tf ON t.term_field_id = tf.id
      JOIN terms term ON tf.term_id = term.id
      WHERE t.status = 'rejected' 
-       AND t.created_by_id = ?
+       AND COALESCE(t.modified_by_id, t.created_by_id) = ?
        AND ${TRANSLATABLE_FIELD_PATTERN}`;
   
   const params = [userId];
@@ -262,12 +266,12 @@ function getRandomUntranslated(userIdentifier, language = null, sourceId = null)
   
   if (language) {
     query += ` AND tf.id NOT IN (
-         SELECT term_field_id FROM translations WHERE language = ? AND status IN ('draft', 'review', 'approved', 'merged')
+         SELECT term_field_id FROM translations WHERE language = ? AND status IN ${EXISTING_TRANSLATION_STATUSES}
        )`;
     params.push(language);
   } else {
     query += ` AND tf.id NOT IN (
-         SELECT term_field_id FROM translations WHERE language IN ('nl', 'fr', 'de', 'es', 'it', 'pt') AND status IN ('draft', 'review', 'approved', 'merged')
+         SELECT term_field_id FROM translations WHERE language IN ('nl', 'fr', 'de', 'es', 'it', 'pt') AND status IN ${EXISTING_TRANSLATION_STATUSES}
        )`;
   }
   
@@ -282,9 +286,9 @@ function getRandomUntranslated(userIdentifier, language = null, sourceId = null)
               (SELECT COUNT(*) FROM translations WHERE term_field_id = tf.id`;
     
     if (language) {
-      partialQuery += ` AND language = ? AND status IN ('draft', 'review', 'approved', 'merged')`;
+      partialQuery += ` AND language = ? AND status IN ${EXISTING_TRANSLATION_STATUSES}`;
     } else {
-      partialQuery += ` AND status IN ('draft', 'review', 'approved', 'merged')`;
+      partialQuery += ` AND status IN ${EXISTING_TRANSLATION_STATUSES}`;
     }
     
     partialQuery += `) as translation_count
@@ -298,12 +302,12 @@ function getRandomUntranslated(userIdentifier, language = null, sourceId = null)
     const partialParams = [];
     
     if (language) {
-      partialQuery += ` AND language = ? AND status IN ('draft', 'review', 'approved', 'merged')`;
+      partialQuery += ` AND language = ? AND status IN ${EXISTING_TRANSLATION_STATUSES}`;
       partialParams.push(language); // First parameter for SELECT COUNT subquery
       partialParams.push(language); // Second parameter for WHERE clause subquery
       partialQuery += `) < 1`;
     } else {
-      partialQuery += ` AND status IN ('draft', 'review', 'approved', 'merged')`;
+      partialQuery += ` AND status IN ${EXISTING_TRANSLATION_STATUSES}`;
       partialQuery += `) < 6`;
     }
     
@@ -875,7 +879,7 @@ function getTranslationTask(translationId, userIdentifier) {
   // Get the translation and related information
   const translation = db.prepare(`
     SELECT t.id as translation_id, t.term_field_id, t.language, t.value, t.status,
-           t.created_by_id, t.created_at, t.rejection_reason, t.resubmission_motivation,
+           t.created_by_id, t.modified_by_id, t.created_at, t.rejection_reason, t.resubmission_motivation,
            tf.field_uri, tf.original_value,
            term.id as term_id, term.uri as term_uri, term.source_id,
            creator.username as created_by
@@ -900,7 +904,7 @@ function getTranslationTask(translationId, userIdentifier) {
   
   // Determine task type based on status and user
   let taskType;
-  if (translation.status === 'rejected' && translation.created_by_id === userId) {
+  if (translation.status === 'rejected' && (translation.modified_by_id || translation.created_by_id) === userId) {
     taskType = 'rework';
   } else if (translation.status === 'review' || translation.status === 'discussion') {
     taskType = 'review';
