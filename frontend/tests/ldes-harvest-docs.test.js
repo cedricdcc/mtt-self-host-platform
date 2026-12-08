@@ -45,10 +45,16 @@ async function run() {
     'https://mtt.vliz.be/api/ldes/data/2/latest.ttl',
     'Leading/trailing slashes must normalize cleanly'
   );
+  assert.strictEqual(
+    mod.resolveLdesFeedUrl('https://example.org/feed.ttl', '/api', 'https://mtt.vliz.be'),
+    'https://example.org/feed.ttl',
+    'Already-absolute feedPath must be returned unchanged'
+  );
 
   // 3. Slug sanitization
   assert.strictEqual(mod.sanitizeSourceSlug('1'), '1');
   assert.strictEqual(mod.sanitizeSourceSlug('nerc/p02 v1'), 'nerc-p02-v1');
+  assert.strictEqual(mod.sanitizeSourceSlug('NERC/P02 V1'), 'nerc-p02-v1');
 
   // 4. Self-contained Dockerfile generation
   const params = {
@@ -67,6 +73,7 @@ async function run() {
   assert.ok(dockerfile.includes('https://w3id.org/ldes#') && dockerfile.includes('https://w3id.org/tree#'), 'Embedded harvester must declare LDES and TREE namespaces');
   assert.ok(dockerfile.includes('TREE.view') && dockerfile.includes('TREE.node'), 'Embedded harvester must traverse tree:view and tree:node');
   assert.ok(dockerfile.includes('LDES.EventStream'), 'Embedded harvester must verify ldes:EventStream');
+  assert.ok(dockerfile.includes('response.content') && !dockerfile.includes('response.text'), 'Embedded harvester must parse response.content bytes directly (not response.text)');
   assert.ok(dockerfile.includes('CMD ["python", "/app/harvest.py"]'), 'Dockerfile must run /app/harvest.py');
 
   // 5. CLI commands

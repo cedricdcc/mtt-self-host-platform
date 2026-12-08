@@ -14,7 +14,8 @@ export const LDES_VALIDATION_REPO_URL =
 export function sanitizeSourceSlug(sourceId: string): string {
   const cleaned = String(sourceId || 'feed')
     .trim()
-    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return cleaned || 'feed';
 }
@@ -42,7 +43,12 @@ export function resolveLdesFeedUrl(
   apiUrl: string = 'http://localhost:5000/api',
   origin?: string
 ): string {
-  const normalizedPath = feedPath.startsWith('/') ? feedPath : `/${feedPath}`;
+  const trimmedPath = (feedPath || '').trim();
+  if (/^https?:\/\//i.test(trimmedPath)) {
+    return trimmedPath;
+  }
+
+  const normalizedPath = trimmedPath.startsWith('/') ? trimmedPath : `/${trimmedPath}`;
   let baseUrl = (apiUrl || '').trim();
 
   if (baseUrl.endsWith('/api/')) {
@@ -128,8 +134,9 @@ CONTENT_TYPE_FORMATS = {
 
 def detect_rdf_format(content_type: str, url: str) -> str:
     if content_type:
+        lowered_ct = content_type.lower()
         for ct, fmt in CONTENT_TYPE_FORMATS.items():
-            if ct in content_type:
+            if ct in lowered_ct:
                 return fmt
     url_path = url.lower().split("?")[0]
     if url_path.endswith(".jsonld") or url_path.endswith(".json"):
@@ -148,7 +155,7 @@ def fetch_rdf_graph(url: str, timeout: int) -> Graph:
     response.raise_for_status()
     rdf_format = detect_rdf_format(response.headers.get("Content-Type", ""), url)
     graph = Graph()
-    graph.parse(data=response.text, format=rdf_format, publicID=url)
+    graph.parse(data=response.content, format=rdf_format, publicID=url)
     return graph
 
 
@@ -164,6 +171,8 @@ def harvest_ldes(root_url: str, timeout: int) -> tuple[Graph, int, int]:
 
     visited = {root_url}
     merged = Graph()
+    for prefix, namespace in root_graph.namespaces():
+        merged.bind(prefix, namespace)
     for triple in root_graph:
         merged.add(triple)
 
@@ -202,13 +211,13 @@ def main() -> None:
     ldes_url = os.environ.get("LDES_URL", "").strip()
     output_file = os.environ.get("OUTPUT_FILE", "/output/ldes-feed.ttl").strip()
     output_format = os.environ.get("OUTPUT_FORMAT", "turtle").strip()
-    timeout = int(os.environ.get("REQUEST_TIMEOUT", "30"))
 
     if not ldes_url:
         print("Error: LDES_URL environment variable is required.", file=sys.stderr)
         sys.exit(1)
 
     try:
+        timeout = int(os.environ.get("REQUEST_TIMEOUT", "30"))
         merged, pages_fetched, member_count = harvest_ldes(ldes_url, timeout)
         os.makedirs(os.path.dirname(output_file) or ".", exist_ok=True)
         merged.serialize(destination=output_file, format=output_format)
